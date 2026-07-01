@@ -28,11 +28,9 @@ from log import asciiReset, color, logger
 from notice import NoticeManager
 from pool import get_pool, get_pool_size, init_pool
 from qq_login import QQLogin
-from server import get_pay_server_addr
+# 精简版：已删除 get_pay_server_addr 导入（付费服务器已移除）
 from show_usage import (
     global_usage_counter_name,
-    my_active_monthly_pay_usage_counter_name,
-    my_auto_updater_usage_counter_name,
     my_usage_counter_name,
     this_version_global_usage_counter_name,
     this_version_my_usage_counter_name,
