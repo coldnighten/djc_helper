@@ -47,15 +47,13 @@ from util import (
     append_if_not_in,
     async_call,
     async_message_box,
-    auto_updater_latest_path,
-    auto_updater_path,
+    # 精简版：已删除DLC相关导入（auto_updater_path, exists_auto_updater_dlc等）
     bypass_proxy,
     cache_name_user_buy_info,
     change_title,
     clean_dir_to_size,
     clear_login_status,
-    exists_auto_updater_dlc,
-    exists_auto_updater_dlc_and_not_empty,
+    # 精简版：已删除 exists_auto_updater_dlc, exists_auto_updater_dlc_and_not_empty
     exists_flag_file,
     format_now,
     format_time,
@@ -804,10 +802,8 @@ def show_extra_infos(cfg: Config):
 
 @try_except()
 def show_pay_info(cfg):
-    logger.info("")
-    _show_head_line("付费相关信息")
-    user_buy_info = get_user_buy_info(cfg.get_qq_accounts())
-    show_buy_info(user_buy_info, cfg)
+    # 精简版：已移除付费功能，跳过付费信息展示
+    return
 
 
 @try_except()
@@ -1397,28 +1393,7 @@ def check_update(cfg):
         logger.info("当前在github action环境下运行，无需检查更新")
         return
 
-    if exists_auto_updater_dlc():
-        # 如果存在自动更新DLC，则走自动更新的流程，不再手动检查是否有更新内容
-        return
-
-    logger.warning(
-        color("bold_cyan")
-        + (
-            "未发现自动更新DLC（预期应放在utils/auto_updater.exe路径，但是木有发现嗷），因此自动更新功能没有激活，需要根据检查更新结果手动进行更新操作~\n"
-            "如果已经购买过DLC，请先打开目录中的[付费指引/付费指引.docx]，找到自动更新DLC的使用说明，按照教程操作一番即可\n"
-            "-----------------\n"
-            "以下为广告时间0-0\n"
-            "花了两天多时间，给小助手加入了目前(指2021.1.6)唯一一个付费DLC功能：自动更新（支持增量更新和全量更新）\n"
-            "当没有该DLC时，所有功能将正常运行，只是需要跟以往一样，检测到更新时需要自己去手动更新\n"
-            "当添加该DLC后，将额外增加自动更新功能，启动时将会判断是否需要更新，若需要则直接干掉小助手，然后更新到最新版后自动启动新版本\n"
-            "演示视频: https://www.bilibili.com/video/BV1FA411W7Nq\n"
-            "由于这个功能并不影响实际领蚊子腿的功能，且花费了我不少时间来倒腾这东西，所以目前决定该功能需要付费获取，暂定价为10.24元。\n"
-            "想要摆脱每次有新蚊子腿更新或bugfix时，都要手动下载并转移配置文件这种无聊操作的小伙伴如果觉得这个价格值的话，可以按下面的方式购买0-0\n"
-            "价格：10.24元\n"
-            "购买方式和使用方式可查看目录中的【付费指引/付费指引.docx】\n"
-            "PS：不购买这个DLC也能正常使用蚊子腿小助手哒（跟之前版本体验一致）~只是购买后可以免去手动升级的烦恼哈哈，顺带能鼓励我花更多时间来维护小助手，支持新的蚊子腿以及优化使用体验(oﾟ▽ﾟ)o  \n"
-        )
-    )
+    # 精简版：已删除DLC自动更新功能，直接检查更新
 
     logger.info(
         "\n"
@@ -1584,223 +1559,28 @@ def show_tip_for_myself(msg: str, title: str):
 
 
 def try_auto_update_ignore_permission_on_special_case(cfg: Config):
-    # 尝试触发下更新云配置，方便尽快生效
-    # hack: 这里不使用之前的 async_update=False 来同步触发，是为了避免某些情况下，下载接口有问题而导致主流程卡住的情况。缺点是，在上次更新后的缓存时间内，可能不会获取到最新的配置
-    try_update_config_cloud()
-
-    remote_config = config_cloud()
-    if not remote_config.try_auto_update_ignore_permission.can_ignore(now_version, get_now()):
-        return
-
-    # 发生了某种特殊情况，将无视权限进行自动更新
-    try_auto_update(cfg, ignore_permission=True)
+    # 精简版：已删除DLC自动更新功能
+    return
 
 
 def try_auto_update(cfg: Config, ignore_permission=False):
-    try:
-        if not cfg.common.auto_update_on_start and not ignore_permission:
-            show_head_line(
-                "当前已配置已关闭自动更新功能，将跳过。可在【配置工具/公共配置/更新】进行调整", color("bold_cyan")
-            )
-            return
-
-        pid = os.getpid()
-        exe_path = sys.argv[0]
-        dirpath, filename = os.path.dirname(exe_path), os.path.basename(exe_path)
-
-        if run_from_src():
-            logger.info("当前为源码模式运行，自动更新功能将不启用~请自行定期git pull更新代码")
-            return
-
-        if not is_windows():
-            logger.info("当前在非windows系统运行，自动更新功能将不启用~请自行定期自行更新")
-            return
-
-        query_ok = True
-        if not ignore_permission:
-            # 需要检查是否购买dlc的使用权限
-            has_buy_dlc, query_ok = has_buy_auto_updater_dlc_and_query_ok(cfg.get_qq_accounts())
-            if not has_buy_dlc:
-                if exists_auto_updater_dlc():
-                    logger.warning(color("bold_cyan") + "当前未购买自动更新DLC，将跳过自动更新流程~")
-                return
-
-        # 可使用dlc的流程
-        if os.path.isfile(auto_updater_latest_path()):
-            # 如果存在auto_updater_latest.exe，且与auto_updater.exe不同，则覆盖更新
-            need_copy = False
-            reason = ""
-            if not exists_auto_updater_dlc_and_not_empty():
-                # 不存在dlc，或dlc为空文件，直接复制
-                need_copy = True
-                reason = "当前不存在dlc，或dlc为空文件，但存在最新版dlc，将复制使用该dlc"
-            else:
-                # 存在dlc，判断版本是否不同
-                latest_md5 = md5_file(auto_updater_latest_path())
-                latest_mtime = parse_timestamp(os.stat(auto_updater_latest_path()).st_mtime)
-
-                current_md5 = md5_file(auto_updater_path())
-                current_mtime = parse_timestamp(os.stat(auto_updater_path()).st_mtime)
-
-                logger.debug(f"latest_md5={latest_md5}, latest_mtime={latest_mtime}")
-                logger.debug(f"current_md5={current_md5}, current_mtime={current_mtime}")
-
-                need_copy = latest_md5 != current_md5 and latest_mtime > current_mtime
-                reason = f"当前存在dlc({current_mtime})，但存在更新版本的最新版dlc({latest_mtime})，将覆盖替换"
-
-            if need_copy:
-                logger.info(
-                    color("bold_green") + f"{reason}，将复制{auto_updater_latest_path()}到{auto_updater_path()}"
-                )
-                shutil.copy2(auto_updater_latest_path(), auto_updater_path())
-        else:
-            if not exists_auto_updater_dlc_and_not_empty():
-                if not query_ok and not ignore_permission:
-                    logger.debug(
-                        "当前应该是查询dlc失败后全部放行的情况，这种情况下若本地没有dlc，则不尝试自动下载，避免后续查询功能恢复正常后提示没有权限，需要手动删除"
-                    )
-                    return
-
-                # 未发现dlc和最新版dlc，尝试从网盘下载
-                logger.info(color("bold_yellow") + f"未发现自动更新DLC({auto_updater_path()})，将尝试从网盘下载")
-
-                download_from_alist(os.path.basename(auto_updater_path()), os.path.dirname(auto_updater_path()))
-
-        # 保底，如果前面的流程都失败了，提示用户自行下载
-        if not exists_auto_updater_dlc_and_not_empty():
-            logger.warning(
-                color("bold_cyan")
-                + "未发现自动更新DLC，或DLC为空文件（预期应放在utils/auto_updater.exe路径，但是木有发现嗷），将跳过自动更新流程~"
-            )
-            logger.warning(
-                color("bold_green")
-                + "如果已经购买过DLC，请先打开目录中的[付费指引/付费指引.docx]，找到自动更新DLC的使用说明，按照教程操作一番即可"
-            )
-            return
-
-        logger.info(
-            "开始尝试调用自动更新工具进行自动更新~ 当前处于测试模式，很有可能有很多意料之外的情况，如果真的出现很多问题，可以自行关闭该功能的配置"
-        )
-
-        logger.info(f"当前进程pid={pid}, 版本={now_version}, 工作目录={dirpath}，exe名称={filename}")
-
-        logger.info(
-            color("bold_yellow")
-            + "尝试启动更新器，等待其执行完毕。若版本有更新，则会干掉这个进程并下载更新文件，之后重新启动进程...(请稍作等待）"
-        )
-        for idx in range_from_one(3):
-            dlc_path = auto_updater_path()
-            cmd_args = [
-                dlc_path,
-                "--pid",
-                str(pid),
-                "--version",
-                str(now_version),
-                "--cwd",
-                dirpath,
-                "--exe_name",
-                filename,
-            ]
-            logger.debug("dlc指令为" + " ".join(cmd_args))
-            p = subprocess.Popen(
-                cmd_args,
-                cwd="utils",
-                shell=True,
-                creationflags=subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-            )
-            p.wait()
-
-            if p.returncode == 0:
-                # dlc正常退出，无需额外处理和重试
-                break
-
-            # 异常退出时，看看网盘是否有更新的版本
-            last_modify_time = parse_timestamp(os.stat(dlc_path).st_mtime)
-            logger.error(
-                color("bold_yellow")
-                + f"第{idx}次尝试DLC出错了，错误码为{p.returncode}，DLC最后一次修改时间为{last_modify_time}"
-            )
-
-            # 更新新版本，然后重试
-            logger.info(color("bold_green") + "网盘中最新版本有可能已经修复dlc的该问题，将尝试更新dlc为最新版本")
-            download_from_alist(os.path.basename(auto_updater_path()), os.path.dirname(auto_updater_path()))
-
-        logger.info(color("bold_yellow") + "当前版本为最新版本，不需要更新~")
-    except Exception as e:
-        logger.error("自动更新出错了，报错信息如下", exc_info=e)
+    # 精简版：已删除DLC自动更新功能
+    return
 
 
 def has_buy_auto_updater_dlc(qq_accounts: list[str], max_retry_count=3, retry_wait_time=5, show_log=False) -> bool:
-    has_buy, _ = has_buy_auto_updater_dlc_and_query_ok(qq_accounts, max_retry_count, retry_wait_time, show_log)
-    return has_buy
+    # 精简版：所有功能免费，不再需要检查DLC购买
+    return True
 
 
 def has_buy_auto_updater_dlc_and_query_ok(
     qq_accounts: list[str], max_retry_count=3, retry_wait_time=5, show_log=False
 ) -> tuple[bool, bool]:
-    """
-    查询是否购买过dlc，返回 [是否有资格，查询是否成功]
-    """
-    logger.debug(f"尝试由服务器代理查询购买DLC信息，请稍候片刻~ qq_accounts={qq_accounts}")
-    user_buy_info, query_ok = get_user_buy_info_from_server(qq_accounts)
-    if query_ok:
-        return user_buy_info.infer_has_buy_dlc(), True
-
-    logger.debug("服务器查询DLC信息失败，尝试直接从网盘查询~")
-    for idx in range(max_retry_count):
-        try:
-            uploader = Uploader()
-            has_no_users = True
-            for remote_filename in [
-                uploader.buy_auto_updater_users_filename,
-                uploader.cs_buy_auto_updater_users_filename,
-            ]:
-                try:
-                    user_list_filepath = uploader.download_file_in_folder(
-                        uploader.folder_online_files,
-                        remote_filename,
-                        downloads_dir,
-                        show_log=show_log,
-                        try_compressed_version_first=True,
-                    )
-                except FileNotFoundError:
-                    # 如果网盘没有这个文件，就跳过
-                    continue
-
-                buy_users = []
-                with open(str(user_list_filepath), encoding="utf-8") as data_file:
-                    buy_users = json.load(data_file)
-
-                if len(buy_users) != 0:
-                    has_no_users = False
-
-                for qq in qq_accounts:
-                    if qq in buy_users:
-                        return True, True
-
-                logger.debug(
-                    "DLC购买调试日志：\n"
-                    f"remote_filename={remote_filename}\n"
-                    f"账号列表={qq_accounts}\n"
-                    f"用户列表={buy_users}\n"
-                )
-
-            if has_no_users:
-                # note: 如果读取失败或云盘该文件列表为空，则默认所有人都放行
-                return True, True
-
-            return False, True
-        except Exception as e:
-            logFunc = logger.debug
-            if use_by_myself():
-                logFunc = logger.error
-            logFunc(f"第{idx + 1}次检查是否购买DLC时出错了，稍后重试", exc_info=e)
-            time.sleep(retry_wait_time)
-
+    # 精简版：所有功能免费，不再需要检查DLC购买
     return True, True
+
+
+# ===== 精简版：付费查询相关函数 =====
 
 
 def get_user_buy_info(

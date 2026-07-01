@@ -99,7 +99,7 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from dao import CardSecret, DnfRoleInfo
+from dao import DnfRoleInfo  # CardSecret 已移除（付费相关）
 from data_struct import ConfigInterface, to_raw_type
 from djc_helper import DjcHelper
 from ga import GA_REPORT_TYPE_PAGE_VIEW
@@ -113,7 +113,7 @@ from main_def import (
     has_buy_auto_updater_dlc,
 )
 from network import process_result
-from server import get_pay_server_addr
+# from server import get_pay_server_addr  # 已移除（付费相关）
 from urls import Urls
 from usage_count import increase_counter
 from util import (
@@ -144,73 +144,13 @@ CHECK_RESULT_OK = "检查通过"
 
 # 服务器错误码
 RESULT_OK = "操作成功"
-RESULT_INVALID = "卡密不存在或不匹配"
-RESULT_QQ_NOT_SET = "未设置QQ"
-RESULT_ALREADY_USED = "卡密已经使用过"
-RESULT_ALREADY_BUY = "自动更新只需购买一次"
+# 以下付费相关错误码已移除：RESULT_INVALID, RESULT_QQ_NOT_SET, RESULT_ALREADY_USED, RESULT_ALREADY_BUY
 
-# 定义一些信息
-pay_item_item_auto_updater = "自动更新DLC"
-
-all_pay_item_names = [
-    "按月付费1个月",
-    "按月付费2个月",
-    "按月付费3个月",
-    "按月付费6个月",
-    "按月付费12个月",
-    pay_item_item_auto_updater,
-]
-
-item_name_to_money_map = {
-    pay_item_item_auto_updater: 10.24,
-    "按月付费1个月": 5 * 1,
-    "按月付费2个月": 5 * 2,
-    "按月付费3个月": 5 * 3,
-    "按月付费6个月": 5 * 6,
-    "按月付费12个月": 5 * 12,
-}
-
-all_pay_type_names = [
-    "支付宝",
-    "微信支付",
-    "QQ钱包",
-]
-
-pay_type_name_to_type = {
-    "支付宝": "alipay",
-    "QQ钱包": "qqpay",
-    "微信支付": "wxpay",
-    # "财付通": "tenpay",
-}
+# 以下付费项目价格表已移除：pay_item_item_auto_updater, all_pay_item_names, item_name_to_money_map, all_pay_type_names, pay_type_name_to_type
 
 
-class PayRequest(ConfigInterface):
-    def __init__(self):
-        self.card_secret = CardSecret()  # 卡密信息
-        self.qq = ""  # 使用QQ
-        self.game_qqs = []  # 附属游戏QQ
-        self.recommender_qq = ""  # 推荐人QQ
 
-
-class PayResponse(ConfigInterface):
-    def __init__(self):
-        self.msg = RESULT_OK
-
-
-class SubmitOrderRequest(ConfigInterface):
-    def __init__(self):
-        self.qq = ""  # 使用QQ
-        self.game_qqs = []  # 附属游戏QQ
-        self.recommender_qq = ""  # 推荐人QQ
-
-        self.pay_type = "alipay"
-        self.item_name = "按月付费1个月"
-
-
-class SubmitOrderResponse(ConfigInterface):
-    def __init__(self):
-        self.msg = RESULT_OK
-        self.order_url = ""
+# 以下付费请求/响应结构类已移除：PayRequest, PayResponse, SubmitOrderRequest, SubmitOrderResponse
 
 
 class BiDict:
@@ -219,74 +159,7 @@ class BiDict:
         self.val_to_key = dict({v: k for k, v in original_dict.items()})
 
 
-class GetBuyInfoThread(QThread):
-    signal_results = pyqtSignal(str, str, str)
-
-    def __init__(self, parent, cfg: Config):
-        super().__init__(parent)
-
-        self.cfg = cfg
-        self.time_start = datetime.now()
-
-    def __del__(self):
-        self.exiting = True
-
-    def run(self) -> None:
-        self.update_progress("1/3 开始尝试更新各个账号的skey")
-        self.check_all_skey_and_pskey()
-
-        self.update_progress("2/3 开始尝试获取自动更新DLC的信息")
-        has_buy_auto_update_dlc = has_buy_auto_updater_dlc(self.cfg.get_qq_accounts())
-
-        self.update_progress("3/3 开始尝试获取按月付费的信息")
-        user_buy_info = get_user_buy_info(self.cfg.get_qq_accounts())
-
-        dlc_info = "注意：自动更新和按月付费是两个完全不同的东西，具体区别请看 付费指引/付费指引.docx\n"
-        if has_buy_auto_update_dlc:
-            dlc_info += (
-                "已购买自动更新DLC"
-                "\n\t请注意这里的两月是指从2.8开始累积未付费时长最多允许为两个月，是给2.8以前购买DLC的朋友的小福利"
-                "\n\t如果4.11以后才购买就享受不到这个的，因为购买时自2.8开始的累积未付费时长已经超过两个月"
-            )
-        else:
-            dlc_info += "当前所有账号均未购买自动更新DLC"
-        monthly_pay_info = user_buy_info.description()
-
-        logger.info(f"\n{dlc_info}\n\n{monthly_pay_info}")
-        self.send_results(dlc_info, monthly_pay_info)
-
-    def check_all_skey_and_pskey(self):
-        if not has_any_account_in_normal_run(self.cfg):
-            return
-        _show_head_line("启动时检查各账号skey/pskey/openid是否过期")
-
-        QQLogin(self.cfg.common).check_and_download_chrome_ahead()
-
-        for _idx, account_config in enumerate(self.cfg.account_configs):
-            idx = _idx + 1
-            if not account_config.is_enabled():
-                # 未启用的账户的账户不走该流程
-                continue
-
-            logger.warning(
-                color("fg_bold_yellow") + f"------------检查第{idx}个账户({account_config.name})------------"
-            )
-            self.update_progress(
-                f"1/3 正在处理第{idx}/{len(self.cfg.account_configs)}个账户({account_config.name})，请耐心等候..."
-            )
-
-            djcHelper = DjcHelper(account_config, self.cfg.common)
-            djcHelper.fetch_pskey()
-            djcHelper.check_skey_expired()
-
-            self.update_progress(f"完成处理第{idx}个账户({account_config.name})")
-
-    def update_progress(self, progress_message):
-        ut = datetime.now() - self.time_start
-        self.signal_results.emit(f"{progress_message}(目前共耗时{ut.total_seconds():.1f}秒)", "", "")
-
-    def send_results(self, dlc_info, monthly_pay_info):
-        self.signal_results.emit("", dlc_info, monthly_pay_info)
+# GetBuyInfoThread 类已移除（付费相关）
 
 
 CheckSkeyMark = "__处理完成__"
@@ -649,20 +522,19 @@ class ConfigUi(QFrame):
         top_layout.addLayout(layout)
         top_layout.addWidget(QHLine())
 
-        btn_open_pay_guide = create_pushbutton("查看付费指引", "SpringGreen")
+        # btn_open_pay_guide 已移除（付费相关）
         btn_open_usage_guide = create_pushbutton("查看使用教程（文字版）", "SpringGreen")
         btn_open_usage_video = create_pushbutton("查看使用教程（视频版）", "SpringGreen")
         btn_show_notice = create_pushbutton("查看公告", "Lime")
         btn_check_update = create_pushbutton("检查更新", "PaleGreen")
 
-        btn_open_pay_guide.clicked.connect(self.open_pay_guide)
         btn_open_usage_guide.clicked.connect(self.open_usage_guide)
         btn_open_usage_video.clicked.connect(self.open_usage_video)
         btn_show_notice.clicked.connect(self.show_notice)
         btn_check_update.clicked.connect(self.check_update)
 
         layout = QHBoxLayout()
-        layout.addWidget(btn_open_pay_guide)
+        # layout.addWidget(btn_open_pay_guide)  # 已移除（付费相关）
         layout.addWidget(btn_open_usage_guide)
         layout.addWidget(btn_open_usage_video)
         layout.addWidget(btn_show_notice)
@@ -675,9 +547,7 @@ class ConfigUi(QFrame):
         top_layout.addWidget(self.btn_run_djc_helper)
         top_layout.addWidget(QHLine())
 
-    def open_pay_guide(self):
-        open_with_default_app("付费指引/付费指引.url")
-        report_click_event("open_pay_guide")
+    # open_pay_guide 方法已移除（付费相关）
 
     def open_usage_guide(self):
         open_with_default_app("使用教程/使用文档.url")
@@ -838,7 +708,7 @@ class ConfigUi(QFrame):
     def create_tabs(self, cfg: Config, top_layout: QVBoxLayout):
         self.tabs = QTabWidget()
 
-        self.create_userinfo_tab(cfg)
+        # self.create_userinfo_tab(cfg)  # 已移除（付费相关Tab页）
         self.create_others_tab(cfg)
         self.create_majieluo_tab(cfg)
         self.create_mo_jie_ren_tab(cfg)
@@ -853,652 +723,27 @@ class ConfigUi(QFrame):
 
         top_layout.addWidget(self.tabs)
 
-    def create_userinfo_tab(self, cfg: Config):
-        tab = QFrame()
-        tab.setStyleSheet("font-size: 18px; font-weight: bold;")
-        top_layout = QVBoxLayout()
-        top_layout.setAlignment(Qt.AlignCenter)
-
-        remote_config = config_cloud()
-
-        # 一些共用的字段描述和提示，避免卡密和直接购买的地方各写一遍，导致难以维护
-        label_name_qq = "主QQ"
-        placeholder_text_qq = "形如 1234567"
-
-        label_name_game_qqs = "其他要使用的QQ（新增）"
-        placeholder_text_game_qqs = "最多5个，使用英文逗号分隔，形如 123,456,789,12,13"
-
-        label_name_recommender_qq = "推荐人QQ（若有可填写）"
-        placeholder_text_recommender_qq = "完成首次购买按月付费时，推荐人将会获得一个月的小助手使用时长作为奖励"
-
-        # -------------- 区域：购买卡密 --------------
-        self.collapsible_box_buy_card_secret = create_collapsible_box_add_to_parent_layout(
-            "购买卡密(点击展开)(不会操作或无法支付可点击左上方的【查看付费指引】按钮)",
-            top_layout,
-            title_backgroup_color="Chartreuse",
-        )
-        hbox_layout = QHBoxLayout()
-        self.collapsible_box_buy_card_secret.setContentLayout(hbox_layout)
-
-        btn_buy_auto_updater_dlc = create_pushbutton(
-            "购买自动更新DLC的卡密",
-            "DeepSkyBlue",
-            "10.24元，一次性付费，永久激活自动更新功能，需去网盘或群文件下载auto_updater.exe放到utils目录，详情可见付费指引/付费指引.docx",
-        )
-        btn_pay_by_month = create_pushbutton(
-            "购买按月付费的卡密",
-            "DeepSkyBlue",
-            "5元/月(31天)，付费生效期间可以激活2020.2.6及之后加入的短期活动，可从账号概览区域看到付费情况，详情可见付费指引/付费指引.docx",
-        )
-
-        btn_buy_auto_updater_dlc.clicked.connect(self.buy_auto_updater_dlc)
-        btn_pay_by_month.clicked.connect(self.pay_by_month)
-
-        hbox_layout.addWidget(btn_buy_auto_updater_dlc)
-        hbox_layout.addWidget(btn_pay_by_month)
-
-        # -------------- 区域：使用卡密 --------------
-        self.collapsible_box_use_card_secret = create_collapsible_box_add_to_parent_layout(
-            "使用卡密(点击展开)", top_layout, title_backgroup_color="MediumSpringGreen"
-        )
-        vbox_layout = QVBoxLayout()
-        self.collapsible_box_use_card_secret.setContentLayout(vbox_layout)
-
-        form_layout = QFormLayout()
-        vbox_layout.addLayout(form_layout)
-
-        self.lineedit_card = create_lineedit(
-            "", placeholder_text="填入在卡密网站付款后得到的卡号，形如 auto_update-20210313133230-00001"
-        )
-        form_layout.addRow("卡号", self.lineedit_card)
-
-        self.lineedit_secret = create_lineedit(
-            "", placeholder_text="填入在卡密网站付款后得到的密码，形如 BF8h0y1Zcb8ukY6rsn5YFhkh0Nbe9hit"
-        )
-        form_layout.addRow("卡密", self.lineedit_secret)
-
-        self.lineedit_qq = create_lineedit("", placeholder_text=placeholder_text_qq)
-        self.lineedit_qq.setValidator(QQValidator())
-        form_layout.addRow(label_name_qq, self.lineedit_qq)
-        # 如果首个账号设置了qq，则直接填入作为主QQ默认值，简化操作
-        if len(cfg.account_configs) != 0:
-            account_cfg = cfg.account_configs[0]
-            if account_cfg.account_info.has_set_account():
-                self.lineedit_qq.setText(cfg.account_configs[0].account_info.account)
-
-        self.lineedit_game_qqs = create_lineedit("", placeholder_text=placeholder_text_game_qqs)
-        self.lineedit_game_qqs.setValidator(QQListValidator())
-        form_layout.addRow(label_name_game_qqs, self.lineedit_game_qqs)
-
-        if remote_config.enable_recommend_reward:
-            self.lineedit_recommender_qq = create_lineedit("", placeholder_text=placeholder_text_recommender_qq)
-            self.lineedit_recommender_qq.setValidator(QQValidator())
-            form_layout.addRow(label_name_recommender_qq, self.lineedit_recommender_qq)
-
-        btn_pay_by_card_and_secret = create_pushbutton("使用卡密购买对应服务（二十分钟内生效）", "MediumSpringGreen")
-        vbox_layout.addWidget(btn_pay_by_card_and_secret)
-
-        btn_pay_by_card_and_secret.clicked.connect(self.pay_by_card_and_secret)
-
-        # -------------- 区域：直接购买 --------------
-        # 显示新版的付费界面
-        self.collapsible_box_pay_directly = create_collapsible_box_add_to_parent_layout(
-            "购买付费内容(点击展开)(不会操作或无法支付可点击左上方的【查看付费指引】按钮)",
-            top_layout,
-            title_backgroup_color="LightCyan",
-        )
-        vbox_layout = QVBoxLayout()
-        self.collapsible_box_pay_directly.setContentLayout(vbox_layout)
-
-        form_layout = QFormLayout()
-        vbox_layout.addLayout(form_layout)
-
-        self.lineedit_pay_directly_qq = create_lineedit("", placeholder_text=placeholder_text_qq)
-        self.lineedit_pay_directly_qq.setValidator(QQValidator())
-        form_layout.addRow(label_name_qq, self.lineedit_pay_directly_qq)
-        # 如果首个账号设置了qq，则直接填入作为主QQ默认值，简化操作
-        if len(cfg.account_configs) != 0:
-            account_cfg = cfg.account_configs[0]
-            if account_cfg.account_info.has_set_account():
-                self.lineedit_pay_directly_qq.setText(cfg.account_configs[0].account_info.account)
-
-        self.lineedit_pay_directly_game_qqs = create_lineedit("", placeholder_text=placeholder_text_game_qqs)
-        self.lineedit_pay_directly_game_qqs.setValidator(QQListValidator())
-        form_layout.addRow(label_name_game_qqs, self.lineedit_pay_directly_game_qqs)
-
-        if remote_config.enable_recommend_reward:
-            self.lineedit_pay_directly_recommender_qq = create_lineedit(
-                "", placeholder_text=placeholder_text_recommender_qq
-            )
-            self.lineedit_pay_directly_recommender_qq.setValidator(QQValidator())
-            form_layout.addRow(label_name_recommender_qq, self.lineedit_pay_directly_recommender_qq)
-
-        form_layout.addWidget(QHLine())
-
-        self.push_button_grid_layout_item_name = create_push_button_grid_layout(all_pay_item_names, "Cyan")
-        form_layout.addRow("付费内容", self.push_button_grid_layout_item_name)
-
-        form_layout.addWidget(QHLine())
-
-        self.push_button_grid_layout_pay_type_name = create_push_button_grid_layout(all_pay_type_names, "Cyan")
-
-        form_layout.addRow("付款方式", self.push_button_grid_layout_pay_type_name)
-
-        form_layout.addWidget(QHLine())
-
-        btn_pay_directly = create_pushbutton(
-            "购买对应服务（点击后会跳转到付费页面，扫码支付即可，二十分钟内生效）", "SpringGreen"
-        )
-        vbox_layout.addWidget(btn_pay_directly)
-
-        btn_pay_directly.clicked.connect(self.pay_directly)
-
-        # -------------- 区域：切换卡密/直接购买界面 --------------
-        self.btn_toggle_card_secret = create_pushbutton("显示原来的卡密支付界面")
-        self.btn_toggle_card_secret.clicked.connect(self.toggle_card_secret)
-        top_layout.addWidget(self.btn_toggle_card_secret)
-
-        self.btn_alipay_redpacket = create_pushbutton("领取支付宝小红包（若使用支付宝支付可以先扫码领一下）", "Lime")
-        self.btn_alipay_redpacket.clicked.connect(self.alipay_redpacket)
-        top_layout.addWidget(self.btn_alipay_redpacket)
-
-        top_layout.addWidget(QHLine())
-
-        # -------------- 区域：查询信息 --------------
-        add_vbox_seperator(top_layout, "查询信息")
-        vbox_layout = QVBoxLayout()
-        top_layout.addLayout(vbox_layout)
-
-        # 显示付费相关内容
-        self.btn_show_buy_info = create_pushbutton(
-            "显示付费相关信息(点击后将登录所有账户，可能需要较长时间，请耐心等候)"
-        )
-        self.btn_show_buy_info.clicked.connect(self.show_buy_info)
-        vbox_layout.addWidget(self.btn_show_buy_info)
-
-        self.label_auto_udpate_info = QLabel("点击登录按钮后可显示是否购买自动更新DLC")
-        self.label_auto_udpate_info.setVisible(False)
-        self.label_auto_udpate_info.setStyleSheet("color : DarkSlateGray; ")
-        vbox_layout.addWidget(self.label_auto_udpate_info)
-
-        self.label_monthly_pay_info = QLabel("点击登录按钮后可显示按月付费信息")
-        self.label_monthly_pay_info.setVisible(False)
-        self.label_monthly_pay_info.setStyleSheet("color : DarkCyan; ")
-        vbox_layout.addWidget(self.label_monthly_pay_info)
-
-        # -------------- 区域代码结束 --------------
-        tab.setLayout(make_scroll_layout(top_layout))
-        self.tabs.addTab(tab, "付费相关")
-
-        init_collapsible_box_size(self)
-
-    def is_card_secret_hidden(self) -> bool:
-        return self.collapsible_box_buy_card_secret.isHidden()
-
-    def hide_card_secret(self):
-        self.collapsible_box_buy_card_secret.setVisible(False)
-        self.collapsible_box_use_card_secret.setVisible(False)
-
-        self.collapsible_box_pay_directly.setVisible(True)
-
-    def show_card_secret(self):
-        self.collapsible_box_buy_card_secret.setVisible(True)
-        self.collapsible_box_use_card_secret.setVisible(True)
-
-        self.collapsible_box_pay_directly.setVisible(False)
-
-    def buy_auto_updater_dlc(self, checked=False):
-        if not self.confirm_buy_auto_updater():
-            return
-
-        if not self.check_pay_server():
-            return
-
-        cfg = config_cloud()
-        webbrowser.open(cfg.auto_updater_dlc_purchase_url)
-        increase_counter(ga_category="open_pay_webpage", name="auto_updater_dlc")
-
-    def confirm_buy_auto_updater(self) -> bool:
-        total_confirm_time = 3
-        for show_index in range_from_one(total_confirm_time):
-            ret = show_confirm_message_box(
-                "友情提示",
-                (
-                    f"[{show_index}/{total_confirm_time}] 重要的事情说{total_confirm_time}遍\n"
-                    "\n"
-                    f"自动更新DLC的唯一作用仅仅是【自动更新】，不会给你带来付费活动的使用资格的哦，请确认你想要购买的是这个功能后再点击【确认】按钮进行购买-。-"
-                ),
-            )
-            if ret == QMessageBox.Cancel:
-                logger.info("取消购买")
-                return False
-
-        message_box = QMessageBox()
-        message_box.setWindowTitle("友情提示")
-        message_box.setText("自动更新DLC只需购买一次，请确认从未购买过后再点击【确认】按钮进行购买")
-        message_box.setStandardButtons(QMessageBox.Ok | QMessageBox.Cancel)
-        ret = message_box.exec_()
-        if ret == QMessageBox.Cancel:
-            logger.info("取消购买")
-            return False
-
-        return True
-
-    def pay_by_month(self, checked=False):
-        if not self.check_pay_server():
-            return
-
-        cfg = config_cloud()
-        webbrowser.open(cfg.pay_by_month_purchase_url)
-        increase_counter(ga_category="open_pay_webpage", name="pay_buy_month")
-
-    # 付款完毕后快速点那个按钮的区域，会再次触发支付逻辑，弹出奇怪的“无效的QQ：”提示，这里特判下这种情况，从而在支付时遇到这种情况不弹提示直接返回
-    def maybe_quick_click_after_pay(self, qq: str, game_qqs: list[str], recommender_qq) -> bool:
-        return getattr(self, "has_click_pay_btn", False) and (qq == "" and len(game_qqs) == 0 and recommender_qq == "")
-
-    def pay_by_card_and_secret(self, checked=False):
-        card = self.lineedit_card.text().strip()
-        secret = self.lineedit_secret.text().strip()
-        qq = self.lineedit_qq.text().strip()
-        game_qqs = str_to_list(self.lineedit_game_qqs.text().strip())
-        recommender_qq = ""
-        if hasattr(self, "lineedit_recommender_qq"):
-            recommender_qq = self.lineedit_recommender_qq.text().strip()
-
-        msg = self.check_pay_params(card, secret, qq, game_qqs, recommender_qq)
-        if msg != CHECK_RESULT_OK:
-            if not self.maybe_quick_click_after_pay(qq, game_qqs, recommender_qq):
-                show_message("出错了", msg)
-            return
-
-        ret = show_confirm_message_box(
-            "请确认账号信息",
-            (
-                "请确认输入的账号信息是否无误，避免充错账号~\n"
-                "\n"
-                f"主QQ：       {format_qq_for_message_box(qq)}\n"
-                f"其他QQ列表： {format_qq_list_for_message_box(game_qqs)}\n"
-                f"推荐人QQ：    {format_qq_for_message_box(recommender_qq)}\n"
-            ),
-        )
-        if ret == QMessageBox.Cancel:
-            logger.info("取消使用卡密")
-            return
-
-        if not self.check_main_qq_in_local(qq):
-            return
-
-        if not self.check_pay_server():
-            return
-
-        self.has_click_pay_btn = True
-
-        try:
-            self.do_pay_request(card, secret, qq, game_qqs, recommender_qq)
-        except Exception as e:
-            show_message(
-                "出错了", (f"请求出现异常，报错如下:\n" "\n" f"{e}\n" "\n" "可以试试使用付款方式二进行付款~\n")
-            )
-
-        # 点击付费按钮后重置cache
-        reset_cache(cache_name_download)
-        reset_cache(cache_name_user_buy_info)
-
-    def check_pay_params(self, card: str, secret: str, qq: str, game_qqs: list[str], recommender_qq) -> str:
-        if len(card.split("-")) != 3:
-            return "无效的卡号"
-
-        if len(secret) != 32:
-            return "无效的卡密"
-
-        msg = self.check_qqs(qq, game_qqs, recommender_qq)
-        if msg != CHECK_RESULT_OK:
-            return msg
-
-        return CHECK_RESULT_OK
-
-    def check_qqs(self, qq: str, game_qqs: list[str], recommender_qq: str) -> str:
-        for qq_to_check in [qq, *game_qqs]:
-            if not is_valid_qq(qq_to_check):
-                return f"无效的QQ：{qq_to_check}"
-
-        if len(game_qqs) > 5:
-            return (
-                "最多五个QQ哦，如果有更多QQ，建议用配置工具添加多个账号一起使用（任意一个有权限就可以），无需全部填写~"
-            )
-
-        if recommender_qq != "":
-            if not is_valid_qq(recommender_qq):
-                return f"推荐人QQ不是有效的QQ：{recommender_qq}"
-
-            if recommender_qq == qq:
-                return f"推荐人QQ不能与当前主QQ一样：{recommender_qq}"
-
-        return CHECK_RESULT_OK
-
-    def do_pay_request(self, card: str, secret: str, qq: str, game_qqs: list[str], recommender_qq: str):
-        req = PayRequest()
-        req.card_secret.card = card
-        req.card_secret.secret = secret
-        req.qq = qq
-        req.game_qqs = game_qqs
-        req.recommender_qq = recommender_qq
-
-        server_addr = self.get_pay_server_addr()
-        raw_res = requests.post(f"{server_addr}/pay", json=to_raw_type(req), timeout=20)
-        logger.debug(f"req={req}")
-        process_result("使用卡密", raw_res)
-        if raw_res.status_code != 200:
-            show_message("出错了", f"服务器似乎暂时挂掉了, 请稍后再试试, result={raw_res.text}")
-            return
-
-        res = PayResponse().auto_update_config(raw_res.json())
-
-        if res.msg == RESULT_OK:
-            # 使用成功
-            show_message(
-                "处理成功",
-                "卡密使用成功，目前有缓存机制，因此可能不会立即生效。一般会在15分钟生效，请耐心等候。如果30分钟后仍未生效，可以去QQ群联系我进行反馈~",
-            )
-            self.lineedit_card.clear()
-            self.lineedit_secret.clear()
-
-            # 自动更新购买完成后提示去网盘下载
-            if card.startswith("auto_update"):
-                show_message(
-                    "提示", "自动更新已激活，下次启动小助手时将自动生效，具体操作流程请看【付费指引/付费指引.docx】"
-                )
-
-            self.report_use_card_secret(card, recommender_qq)
-        else:
-            # 使用失败
-            show_message("使用失败", res.msg)
-
-    @try_except(return_val_on_except=False)
-    def report_use_card_secret(self, card: str, recommender_qq: str):
-        increase_counter(ga_category="use_card_secret", name=card.split("-")[0])
-        self.report_fill_recommender_qq(recommender_qq)
-
-    def pay_directly(self, checked=False):
-        qq = self.lineedit_pay_directly_qq.text().strip()
-        game_qqs = str_to_list(self.lineedit_pay_directly_game_qqs.text().strip())
-        recommender_qq = ""
-        if hasattr(self, "lineedit_pay_directly_recommender_qq"):
-            recommender_qq = self.lineedit_pay_directly_recommender_qq.text().strip()
-        item_name = self.push_button_grid_layout_item_name.get_active_radio_text()
-        pay_type_name = self.push_button_grid_layout_pay_type_name.get_active_radio_text()
-
-        pay_type = pay_type_name_to_type[pay_type_name]
-
-        # 检查对应渠道是否在维护中
-        if not self.check_pay_type_name(pay_type_name):
-            return
-
-        msg = self.check_qqs(qq, game_qqs, recommender_qq)
-        if msg != CHECK_RESULT_OK:
-            if not self.maybe_quick_click_after_pay(qq, game_qqs, recommender_qq):
-                show_message("出错了", msg)
-            return
-
-        ret = show_confirm_message_box(
-            "请确认购买信息",
-            (
-                "请确认输入的购买信息是否无误，避免充错账号~\n"
-                "\n"
-                f"主QQ：       {format_qq_for_message_box(qq)}\n"
-                f"其他QQ列表： {format_qq_list_for_message_box(game_qqs)}\n"
-                f"推荐人QQ：   {format_qq_for_message_box(recommender_qq)}\n"
-                "\n"
-                f"付费内容：   {item_name}\n"
-                f"付款方式：   {pay_type_name}\n"
-                f"总计金额：   {item_name_to_money_map[item_name]} 元\n"
-            ),
-        )
-        if ret == QMessageBox.Cancel:
-            logger.info("取消购买")
-            return
-
-        if not self.check_main_qq_in_local(qq):
-            return
-
-        if item_name == pay_item_item_auto_updater and not self.confirm_buy_auto_updater():
-            return
-
-        if not self.check_pay_server():
-            return
-
-        self.has_click_pay_btn = True
-
-        try:
-            self.do_pay_directly_request(item_name, pay_type, qq, game_qqs, recommender_qq)
-        except Exception as e:
-            self.show_card_secret()
-            self.collapsible_box_pay_directly.setVisible(False)
-
-            show_message(
-                "出错了",
-                (
-                    f"直接购买出现异常，报错如下:\n"
-                    "\n"
-                    f"{e}\n"
-                    "\n"
-                    "已切换回卡密界面，可尝试卡密方案付款或者使用付款方式二直接付款\n"
-                ),
-            )
-
-        # 点击付费按钮后重置cache
-        reset_cache(cache_name_download)
-        reset_cache(cache_name_user_buy_info)
-
-    def check_main_qq_in_local(self, main_qq: str) -> bool:
-        local_qqs = [
-            account.account_info.account
-            for account in self.to_config().account_configs
-            if account.account_info.has_set_account()
-        ]
-        if len(local_qqs) == 0:
-            # 本地账号未配置QQ，则视为通过
-            return True
-
-        if main_qq in local_qqs:
-            # 当前主QQ在本地QQ列表中
-            return True
-
-        logger.info(f"当前充值的主QQ {main_qq} 不在本地QQ列表中，将额外弹窗确认是否是预期行为 {local_qqs}")
-
-        total_confirm_time = 3
-        for show_index in range_from_one(total_confirm_time):
-            ret = show_confirm_message_box(
-                "友情提示",
-                (
-                    f"[{show_index}/{total_confirm_time}] 你当前填写的主QQ并不在本地配置的QQ列表中，请确认这是你预期的行为，而不是手误填错了~\n"
-                    "\n"
-                    f"当前填写主QQ：{format_qq_for_message_box(main_qq)}\n"
-                    f"本地QQ列表: {format_qq_list_for_message_box(local_qqs)}\n"
-                ),
-            )
-            if ret == QMessageBox.Cancel:
-                logger.info("取消购买")
-                return False
-
-        return True
-
-    def check_pay_type_name(self, pay_type_name: str) -> bool:
-        cfg = config_cloud()
-        if pay_type_name in cfg.maintaining_payment_name_list:
-            other_pay_type_list = list(
-                pay_type for pay_type in all_pay_type_names if pay_type not in cfg.maintaining_payment_name_list
-            )
-            other_pay_type_tip = "或者".join(other_pay_type_list)
-
-            self.show_pay_type_in_maintain(pay_type_name, other_pay_type_tip)
-            return False
-
-        return True
-
-    def show_pay_type_in_maintain(self, pay_type_name: str, others: str):
-        show_message(
-            "提示",
-            (
-                f"支付网站的 {pay_type_name} 渠道暂时在维护中，请选择 {others} 进行支付\n"
-                "\n"
-                "如果你其他两个里没放钱，可以点击【其他功能】tab中第一行最右侧的【显示原来的卡密支付界面】，然后回到当前页面，即可看到卡密的界面。\n"
-                f"若卡密网站的 {pay_type_name} 渠道可用，可以在那边下单后再使用卡密~\n"
-            ),
-            disabled_seconds=5,
-        )
-
-    def do_pay_directly_request(self, item_name: str, pay_type: str, qq: str, game_qqs: list[str], recommender_qq: str):
-        req = SubmitOrderRequest()
-        req.qq = qq
-        req.game_qqs = game_qqs
-        req.recommender_qq = recommender_qq
-
-        req.pay_type = pay_type
-        req.item_name = item_name
-
-        server_addr = self.get_pay_server_addr()
-        raw_res = requests.post(f"{server_addr}/submit_order", json=to_raw_type(req), timeout=20)
-        logger.debug(f"req={req}")
-        process_result("直接购买", raw_res)
-        if raw_res.status_code != 200:
-            show_message("出错了", f"服务器似乎暂时挂掉了, 请稍后再试试, result={raw_res.text}")
-            return
-
-        res = SubmitOrderResponse().auto_update_config(raw_res.json())
-
-        if res.msg == RESULT_OK:
-            # 使用成功
-            self.lineedit_pay_directly_qq.clear()
-            self.lineedit_pay_directly_game_qqs.clear()
-            if hasattr(self, "lineedit_pay_directly_recommender_qq"):
-                self.lineedit_pay_directly_recommender_qq.clear()
-
-            logging.info(f"订单链接为 {res.order_url}")
-            webbrowser.open(res.order_url)
-
-            self.report_pay_directly(item_name, recommender_qq)
-        else:
-            # 使用失败
-            show_message("使用失败", res.msg)
-
-    @try_except(return_val_on_except=False)
-    def report_pay_directly(self, item_name: str, recommender_qq: str):
-        increase_counter(ga_category="pay_directly", name=item_name)
-        self.report_fill_recommender_qq(recommender_qq)
-
-    @try_except(return_val_on_except=False)
-    def report_fill_recommender_qq(self, recommender_qq: str):
-        remote_config = config_cloud()
-        if not remote_config.enable_recommend_reward:
-            # 未开启推荐奖励的情况下，不尝试上报数据，避免扰乱结果
-            return
-
-        increase_counter(ga_category="fill_recommender_qq", name=recommender_qq != "")
-
-    @try_except(return_val_on_except=False)
-    def check_pay_server(self) -> bool:
-        server_not_online_message = f"无法访问服务器，若非最新版本，请尝试更新小助手版本~ 保底可使用扫码付费后私聊的方式购买，具体流程请参考【付费指引/付费指引.docx】\n\n当前使用版本为： v{now_version} {ver_time}"
-        try:
-            res = requests.get(self.get_pay_server_addr(), timeout=3)
-            if res.status_code == 200:
-                return True
-            elif res.status_code == 403:
-                show_message("请求过快", "请不要频繁点击按钮，小水管撑不住的<_<")
-                return False
-            else:
-                show_message("出错了", server_not_online_message)
-                return False
-        except Exception:
-            show_message("出错了", server_not_online_message)
-            return False
-
-    def get_pay_server_addr(self) -> str:
-        return get_pay_server_addr()
-
-    def create_others_tab(self, cfg: Config):
-        top_layout = QVBoxLayout()
-
-        # btn_support = create_pushbutton("作者很胖胖，我要给他买罐肥宅快乐水！", "DodgerBlue", "有钱就是任性.jpeg")
-        btn_open_autojs = create_pushbutton("查看autojs版", "SpringGreen")
-
-        # btn_support.clicked.connect(self.support)
-        btn_open_autojs.clicked.connect(self.open_autojs)
-
-        layout = QHBoxLayout()
-        # layout.addWidget(btn_support)
-        layout.addWidget(btn_open_autojs)
-        top_layout.addLayout(layout)
-
-        btn_auto_run_on_login = create_pushbutton("开机自启", "MediumTurquoise")
-        btn_stop_auto_run_on_login = create_pushbutton("取消自启", "MediumTurquoise")
-
-        btn_auto_run_on_login.clicked.connect(self.auto_run_on_login)
-        btn_stop_auto_run_on_login.clicked.connect(self.stop_auto_run_on_login)
-
-        layout = QHBoxLayout()
-        layout.addWidget(btn_auto_run_on_login)
-        layout.addWidget(btn_stop_auto_run_on_login)
-        top_layout.addLayout(layout)
-
-        self.others = QFrame()
-        self.others.setLayout(make_scroll_layout(top_layout))
-
-        self.tabs.addTab(self.others, "其他功能")
-
-    def toggle_card_secret(self, checked=False):
-        toggle_to_enable = self.is_card_secret_hidden()
-
-        self.set_card_secret_button_status(toggle_to_enable)
-
-        report_click_event("toggle_card_secret")
-
-    def set_card_secret_button_status(self, enable=False):
-        if enable:
-            self.show_card_secret()
-            self.btn_toggle_card_secret.setText("隐藏原来的卡密支付界面")
-        else:
-            self.hide_card_secret()
-            self.btn_toggle_card_secret.setText("显示原来的卡密支付界面")
-
-    def alipay_redpacket(self, checked=False):
-        image_path = random.choice(["付费指引/支付宝红包活动.jpg", "付费指引/支付宝红包活动_实体版.jpg"])
-        os.popen(os.path.realpath(image_path))
-
-        report_click_event("alipay_redpacket")
-
-    def adjust_pay_window(self):
-        logger.info("根据配置情况，调整付费界面")
-        if not use_new_pay_method():
-            # 没有使用新支付方式的情况下，隐藏切换按钮，并显示卡密界面
-            self.set_card_secret_button_status(True)
-            self.btn_toggle_card_secret.setVisible(False)
-            return
-
-        # 按照远程配置，调整付费界面
-        remote_config = config_cloud()
-
-        # 先将全部界面都显示
-        self.collapsible_box_buy_card_secret.setVisible(True)
-        self.collapsible_box_use_card_secret.setVisible(True)
-        self.collapsible_box_pay_directly.setVisible(True)
-
-        if remote_config.enable_card_secret and remote_config.enable_pay_directly:
-            logger.info(f"远程配置优先显示卡密: {remote_config.show_card_secret_first}")
-            self.set_card_secret_button_status(remote_config.show_card_secret_first)
-        else:
-            if not remote_config.enable_card_secret:
-                logger.info("远程配置禁用卡密界面")
-                self.collapsible_box_buy_card_secret.setVisible(False)
-                self.collapsible_box_use_card_secret.setVisible(False)
-
-            if not remote_config.enable_pay_directly:
-                logger.info("远程配置禁用直接购买界面")
-                self.collapsible_box_pay_directly.setVisible(False)
-
-            logger.info("远程配置禁用了卡密或直接购买界面，将隐藏切换按钮")
-            self.btn_toggle_card_secret.setVisible(False)
-
+    # create_userinfo_tab 已移除（付费相关）
+    # is_card_secret_hidden 已移除（付费相关）
+    # show_card_secret 已移除（付费相关）
+    # buy_auto_updater_dlc 已移除（付费相关）
+    # confirm_buy_auto_updater 已移除（付费相关）
+    # pay_by_month 已移除（付费相关）
+    # maybe_quick_click_after_pay 已移除（付费相关）
+    # check_pay_params 已移除（付费相关）
+    # do_pay_request 已移除（付费相关）
+    # report_use_card_secret 已移除（付费相关）
+    # pay_directly 已移除（付费相关）
+    # check_main_qq_in_local 已移除（付费相关）
+    # check_pay_type_name 已移除（付费相关）
+    # do_pay_directly_request 已移除（付费相关）
+    # report_pay_directly 已移除（付费相关）
+    # report_fill_recommender_qq 已移除（付费相关）
+    # check_pay_server 已移除（付费相关）
+    # toggle_card_secret 已移除（付费相关）
+    # set_card_secret_button_status 已移除（付费相关）
+    # alipay_redpacket 已移除（付费相关）
+    # adjust_pay_window 已移除（付费相关）
     def auto_run_on_login(self):
         self.popen(
             [
@@ -1595,28 +840,8 @@ class ConfigUi(QFrame):
     def disabled_account_name_suffix(self) -> str:
         return "（未启用）"
 
-    def show_buy_info(self, clicked=False):
-        cfg = self.to_config()
-
-        worker = GetBuyInfoThread(self, cfg)
-        worker.signal_results.connect(self.on_get_buy_info)
-        worker.start()
-
-        report_click_event("show_buy_info")
-
-    def on_get_buy_info(self, progress_message: str, dlc_info: str, monthly_pay_info: str):
-        if progress_message != "":
-            # 更新进度
-            self.btn_show_buy_info.setText(progress_message)
-        else:
-            # 发送最终结果
-            self.label_auto_udpate_info.setText(dlc_info)
-            self.label_monthly_pay_info.setText(monthly_pay_info)
-
-            self.btn_show_buy_info.setVisible(False)
-            self.label_auto_udpate_info.setVisible(True)
-            self.label_monthly_pay_info.setVisible(True)
-
+    # show_buy_info 已移除（付费相关）
+    # on_get_buy_info 已移除（付费相关）
     def to_config(self) -> Config:
         cfg = self.load_config()
 

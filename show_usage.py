@@ -4,13 +4,11 @@ from util import get_last_n_days, get_uuid, show_head_line, tableify
 from version import now_version, ver_time
 
 user_usage_counter_name_prefix = "user_count"
-auto_updater_usage_counter_name_prefix = "auto_updater"
-active_monthly_pay_user_usage_counter_name_prefix = "active_monthly_pay"
+# 精简版：已删除 auto_updater_usage_counter_name_prefix 和 active_monthly_pay_user_usage_counter_name_prefix
 
 global_usage_counter_name = "global_count"
 my_usage_counter_name = f"{user_usage_counter_name_prefix}/{get_uuid()}"
-my_auto_updater_usage_counter_name = f"{auto_updater_usage_counter_name_prefix}/{get_uuid()}"
-my_active_monthly_pay_usage_counter_name = f"{active_monthly_pay_user_usage_counter_name_prefix}/{get_uuid()}"
+# 精简版：已删除 my_auto_updater_usage_counter_name 和 my_active_monthly_pay_usage_counter_name
 
 this_version_global_usage_counter_name = f"version/ver{now_version} {ver_time}"
 this_version_user_usage_prefix = f"version_user_usage/{now_version}"
@@ -38,14 +36,7 @@ def show_usage():
                 for period in extra_time_periods
             ],
         ],
-        # ["DLC用户数", *[get_record_count_name_start_with(auto_updater_usage_counter_name_prefix, period) for period in extra_time_periods]],
-        [
-            "按月付费用户数",
-            *[
-                get_record_count_name_start_with(active_monthly_pay_user_usage_counter_name_prefix, period)
-                for period in extra_time_periods
-            ],
-        ],
+        # 精简版：已删除 "DLC用户数" 和 "按月付费用户数" 统计行
     ]
 
     logger.info(tableify(heads, colSizes))

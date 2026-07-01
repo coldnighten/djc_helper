@@ -27,30 +27,7 @@ class BlackListConfig(ConfigInterface):
         self.reason = ""
 
 
-class TryAutoUpdateIgnorePermissionConfig(ConfigInterface):
-    def __init__(self):
-        # 最新已修复bug的版本。当填写该值后，早于该版本的小助手可无视权限触发dlc
-        self.latest_bug_fixed_version = ""
-        # 指定时间段内可无视权限触发dlc
-        self.period_list: list[tuple[str, str]] = []
-
-    def can_ignore(self, current_version: str, now: datetime) -> bool:
-        if self.latest_bug_fixed_version != "" and version_less(current_version, self.latest_bug_fixed_version):
-            logger.info(
-                color("bold_yellow")
-                + f"当前版本为 {current_version}, 低于最新修复bug版本 {self.latest_bug_fixed_version}，可无视权限触发dlc"
-            )
-            return True
-
-        for str_begin, str_end in self.period_list:
-            begin, end = parse_time(str_begin), parse_time(str_end)
-            if begin <= now <= end:
-                logger.info(
-                    color("bold_yellow") + f"当前时间为 {now}, 在指定时间段内[{begin}, {end}]，可无视权限触发dlc"
-                )
-                return True
-
-        return False
+# [已删除] TryAutoUpdateIgnorePermissionConfig 类 - 付费相关功能已移除
 
 
 class ChromeVersionReplaceRule(ConfigInterface):
@@ -70,45 +47,25 @@ class ConfigCloud(ConfigInterface):
         # 新增的服务器IP列表
         self.server_ip_list: list[str] = []
 
-        # 是否启用卡密界面
-        self.enable_card_secret = True
-        # 是否启用直接购买界面
-        self.enable_pay_directly = True
-        # 是否优先展示卡密界面
-        self.show_card_secret_first = False
-
-        # 是否显示支付宝红包图片
-        self.enable_alipay_redpacket = False
+        # [已删除] enable_card_secret - 付费相关功能已移除
+        # [已删除] enable_pay_directly - 付费相关功能已移除
+        # [已删除] show_card_secret_first - 付费相关功能已移除
+        # [已删除] enable_alipay_redpacket - 付费相关功能已移除
 
         # 新增的黑名单
         self.black_list: list[BlackListConfig] = []
 
-        # dlc全量更新是否优先启用alist
-        self.dlc_prefer_alist = False
-
-        # dlc是否启用增量更新
-        self.dlc_enable_incremental_update = True
-
-        # 是否启用推荐奖励
-        self.enable_recommend_reward = True
-
-        # 无视权限进行自动更新的条件
-        self.try_auto_update_ignore_permission = TryAutoUpdateIgnorePermissionConfig()
+        # [已删除] dlc_prefer_alist - 付费相关功能已移除
+        # [已删除] dlc_enable_incremental_update - 付费相关功能已移除
+        # [已删除] enable_recommend_reward - 付费相关功能已移除
+        # [已删除] try_auto_update_ignore_permission - 付费相关功能已移除
 
         # chrome版本强制更换，用于处理新升级chrome后，部分电脑上无法正常使用的情况下可以远程降级为可用的其他版本，在新版本发布前减少影响
         self.chrome_version_replace_rule = ChromeVersionReplaceRule()
 
-        # 自动更新dlc购买地址
-        self.auto_updater_dlc_purchase_url = "https://www.kami.vip/purchasing?link=auto-updater"
-        # 按月付费购买地址
-        self.pay_by_month_purchase_url = "https://www.kami.vip/purchasing?link=pay-by-month"
-
-        # 维护中的支付方式
-        self.maintaining_payment_name_list: list[str] = [
-            # "支付宝",
-            # "微信支付",
-            "QQ钱包",
-        ]
+        # [已删除] auto_updater_dlc_purchase_url - 付费相关功能已移除
+        # [已删除] pay_by_month_purchase_url - 付费相关功能已移除
+        # [已删除] maintaining_payment_name_list - 付费相关功能已移除
 
     def fields_to_fill(self):
         return [
@@ -121,10 +78,7 @@ class ConfigCloud(ConfigInterface):
             try:
                 with open(url_config_filepath, encoding="utf-8-sig") as url_config_file:
                     url_config = toml.load(url_config_file)
-                    if "auto_updater_dlc_purchase_url" in url_config:
-                        self.auto_updater_dlc_purchase_url = url_config["auto_updater_dlc_purchase_url"]
-                    if "pay_by_month_purchase_url" in url_config:
-                        self.pay_by_month_purchase_url = url_config["pay_by_month_purchase_url"]
+                    # [已删除] auto_updater_dlc_purchase_url 和 pay_by_month_purchase_url 的覆盖逻辑 - 付费相关功能已移除
                     if "netdisk_link" in url_config:
                         self.netdisk_link = url_config["netdisk_link"]
             except Exception:
@@ -181,9 +135,7 @@ if __name__ == "__main__":
     load_config_cloud()
     logger.info(f"{g_config_cloud}")
 
-    cfg = config_cloud()
-    print(cfg.auto_updater_dlc_purchase_url)
-    print(cfg.pay_by_month_purchase_url)
+    # [已删除] auto_updater_dlc_purchase_url 和 pay_by_month_purchase_url 的测试打印 - 付费相关功能已移除
 
     from util import pause
 

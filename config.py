@@ -1408,8 +1408,7 @@ class CommonConfig(ConfigInterface):
         self.force_sync_bind_with_djc = True
         # 是否禁用在检测到重复登录时清除全部账号登录状态的功能，若为True，则仅弹出一个提示，不做额外处理
         self.disable_clear_login_status_when_duplicate_login = False
-        # 提前多少天提示付费过期
-        self.notify_pay_expired_in_days = 7
+        # 精简版：已删除 notify_pay_expired_in_days 配置项
         # 马杰洛新春版本赠送卡片目标QQ
         self.majieluo_send_card_target_qq = ""
         # 心悦集卡赠送卡片目标QQ
@@ -1431,8 +1430,7 @@ class CommonConfig(ConfigInterface):
         self.scode_list_accept_ask = []
         # 马杰洛赠送礼包inviteUin列表，点赠送后查看链接中的inviteUin参数可知
         self.majieluo_invite_uin_list: list[str] = []
-        # 是否弹出支付宝红包活动图片
-        self.enable_alipay_redpacket_v3 = True
+        # 精简版：已删除 enable_alipay_redpacket_v3 配置项（支付宝红包推广）
         # 是否在全部账号运行完毕后再次领取编年史任务奖励，从而当本地两个号设置为搭档时可以领取到对方的经验，而不需要再运行一次
         self.try_take_dnf_helper_chronicle_task_awards_again_after_all_accounts_run_once = False
 

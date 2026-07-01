@@ -1752,20 +1752,7 @@ def get_path_in_onedrive(relative_path: str) -> str:
     return os.path.realpath(os.path.join(get_user_dir(), "OneDrive", relative_path))
 
 
-def exists_auto_updater_dlc():
-    return os.path.isfile(auto_updater_path())
-
-
-def exists_auto_updater_dlc_and_not_empty() -> bool:
-    return exists_auto_updater_dlc() and os.stat(auto_updater_path()).st_size > 0
-
-
-def auto_updater_path():
-    return os.path.realpath("utils/auto_updater.exe")
-
-
-def auto_updater_latest_path():
-    return os.path.realpath("utils/auto_updater_latest.exe")
+# 精简版：已删除DLC自动更新相关函数（exists_auto_updater_dlc, auto_updater_path等）
 
 
 def remove_prefix(input_string: str, prefix: str) -> str:

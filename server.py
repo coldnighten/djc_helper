@@ -19,13 +19,12 @@ check_timeout = 3
 current_chosen_server_ip = ""
 
 # 相关服务的端口
-pay_server_port = "8438"
+# 精简版：已删除付费服务器端口 pay_server_port
 match_server_port = "8439"
 alist_server_port = "5244"
 
 
-def get_pay_server_addr() -> str:
-    return f"http://{get_server_ip()}:{pay_server_port}"
+# 精简版：已删除 get_pay_server_addr() 函数（付费服务器已移除）
 
 
 def get_match_server_api(api_name="/") -> str:
@@ -73,7 +72,8 @@ def get_server_ip() -> str:
 
 
 def is_server_alive(ip: str) -> bool:
-    check_alive_url = f"http://{ip}:{pay_server_port}"
+    # 精简版：使用 match_server_port 替代 pay_server_port 检查服务器状态
+    check_alive_url = f"http://{ip}:{match_server_port}"
     try:
         res = requests.get(check_alive_url, timeout=check_timeout)
         return res.status_code == 200
@@ -83,5 +83,5 @@ def is_server_alive(ip: str) -> bool:
 
 
 if __name__ == "__main__":
-    print(get_pay_server_addr())
+    # 精简版：已删除付费服务器地址打印
     print(get_match_server_api())
